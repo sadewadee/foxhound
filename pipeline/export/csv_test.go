@@ -5,6 +5,7 @@ import (
 	"encoding/csv"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	foxhound "github.com/sadewadee/foxhound"
@@ -21,7 +22,7 @@ func TestCSVWriter_ExplicitHeaders(t *testing.T) {
 
 	items := []*foxhound.Item{
 		makeItem(map[string]any{"name": "Widget", "price": "9.99"}),
-		makeItem(map[string]any{"name": "Gadget", "price": "19.99"}),
+		makeItem(map[string]any{"name": "Gadget", "price": "19.99", "extra": "ignored"}),
 	}
 	for _, it := range items {
 		if err := w.Write(ctx, it); err != nil {
@@ -89,6 +90,40 @@ func TestCSVWriter_InferHeaders_FromFirstItem(t *testing.T) {
 	// Sorted: author, title
 	if headers[0] != "author" || headers[1] != "title" {
 		t.Errorf("Inferred headers (sorted): got %v, want [author title]", headers)
+	}
+}
+
+func TestCSVWriter_InferredHeadersRejectNewFields(t *testing.T) {
+	path := tempFile(t, ".csv")
+	w, err := export.NewCSV(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := w.Write(ctx, makeItem(map[string]any{"name": "First", "price": 10})); err != nil {
+		t.Fatal(err)
+	}
+	// Even with the same field count, this row cannot fit the inferred header.
+	err = w.Write(ctx, makeItem(map[string]any{"name": "Second", "sku": "A"}))
+	if err == nil || !strings.Contains(err.Error(), "sku") {
+		t.Errorf("expected an error naming sku, got %v", err)
+	}
+	err = w.Write(ctx, makeItem(map[string]any{"name": "Third", "size": 3, "color": "red"}))
+	if err == nil || !strings.Contains(err.Error(), `"color" "size"`) {
+		t.Errorf("expected both new fields in sorted order, got %v", err)
+	}
+	if err := w.Write(ctx, makeItem(map[string]any{"name": "Last"})); err != nil {
+		t.Errorf("write after schema mismatch: %v", err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "name,price\nFirst,10\nLast,\n"; string(data) != want {
+		t.Errorf("CSV = %q, want %q", data, want)
 	}
 }
 

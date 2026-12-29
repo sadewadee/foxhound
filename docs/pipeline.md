@@ -124,6 +124,12 @@ w, err := export.NewCSV("output.csv", "title", "price", "url")
 w, err := export.NewCSV("output.csv")
 ```
 
+When headers are inferred, `Write` returns an error naming any new fields
+and skips that row. Later rows that fit the header can still be written.
+For items with optional fields, pass the complete list of columns to
+`NewCSV`. Explicit headers select only those columns. Missing values are
+written as empty cells in both modes.
+
 ```yaml
 pipeline:
   - export:
